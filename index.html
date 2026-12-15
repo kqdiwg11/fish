@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fish Game - Рыбка</title>
+  <style>
+    :root {
+      --bg1: #0a4f8a;
+      --bg2: #0fb2d6;
+      --sand: #e7d18a;
+      --panel: rgba(5, 24, 44, 0.52);
+      --panel-border: rgba(255,255,255,0.25);
+      --accent: #ffe27a;
+      --good: #62f2a6;
+      --bad: #ff8a8a;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      background: linear-gradient(180deg, #083a66 0%, #0a5f9e 100%);
+      color: #fff;
+      user-select: none;
+    }
+    #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    canvas { display: block; width: 100%; height: 100%; background: linear-gradient(180deg, var(--bg2) 0%, var(--bg1) 100%); }
+    #hud {
+      position: absolute; top: 14px; left: 14px; right: 14px;
+      display: flex; gap: 10px; z-index: 5; pointer-events: none;
+      flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+    }
+    .hud-left, .hud-right { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .pill {
+      background: var(--panel); border: 1px solid var(--panel-border); backdrop-filter: blur(4px);
+      padding: 10px 14px; border-radius: 14px; font-size: 17px; line-height: 1;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.18); white-space: nowrap;
+    }
+    .pill b { color: var(--accent); }
+    #progressWrap { min-width: 260px; max-width: 360px; width: 32vw; padding: 10px 12px; }
+    #progressLabel { font-size: 13px; margin-bottom: 6px; color: rgba(255,255,255,0.9); display:flex; justify-content:space-between; gap:10px;}
+    #progressBar { width: 100%; height: 12px; background: rgba(255,255,255,0.15); border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2); }
+    #progressFill { height: 100%; width: 0%; background: linear-gradient(90deg, #7af7d1, #ffe27a); border-radius: 999px; transition: width 0.15s ease-out; }
+    #help {
+      position: absolute; bottom: 14px; left: 14px; z-index: 5; pointer-events: none;
+      background: var(--panel); border: 1px solid var(--panel-border); padding: 10px 14px; border-radius: 12px;
+      font-size: 14px; color: rgba(255,255,255,0.92); max-width: min(920px, calc(100vw - 28px)); line-height: 1.4;
+    }
+    #overlay {
+      position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+      background: rgba(2, 16, 32, 0.4); z-index: 10; padding: 20px;
+    }
+    #overlay.show { display: flex; }
+    .card {
+      background: rgba(7, 30, 54, 0.9); border: 1px solid rgba(255,255,255,0.25); border-radius: 20px;
+      padding: 28px 30px; max-width: 640px; width: 100%; text-align: center;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.35); backdrop-filter: blur(6px);
+    }
+    .card h1 { margin: 0 0 10px; font-size: 44px; color: #9be7ff; letter-spacing: 0.5px; }
+    .card p { margin: 8px 0; font-size: 18px; line-height: 1.45; color: #eef9ff; }
+    .card .scoreline { font-size: 24px; margin: 14px 0 6px; }
+    .card .scoreline span { color: #ffe27a; font-weight: 700; }
+    .btn {
+      margin-top: 14px; display: inline-block; background: linear-gradient(180deg, #3fd6a3, #1ea97a);
+      color: #063221; font-weight: 800; font-size: 18px; padding: 12px 22px; border-radius: 12px;
+      border: none; cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,0.2); pointer-events: auto;
+    }
+    .btn:hover { filter: brightness(1.05); }
+    .small { font-size: 14px; color: rgba(255,255,255,0.75); margin-top: 14px; }
+    .difficulty { margin: 16px 0 6px; text-align: left; }
+    .difficulty label { display:block; margin-bottom: 8px; font-weight: 700; color: #d9f4ff; }
+    .diff-buttons { display:flex; gap:10px; flex-wrap:wrap; }
+    .diff-btn {
+      flex: 1 1 120px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.08); color: #fff; cursor: pointer; font-size: 15px; font-weight: 700; pointer-events: auto;
+    }
+    .diff-btn.active {
+      background: linear-gradient(180deg, #ffd86f, #f0b93a); color: #3a2800; border-color: rgba(255, 235, 150, 0.9);
+      box-shadow: 0 0 0 2px rgba(255,216,111,0.2) inset;
+    }
+    .menu-stats { margin-top: 12px; padding: 10px 12px; background: rgba(255,255,255,0.06); border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); }
+    .menu-stats p { margin: 4px 0; font-size: 16px; }
+    .kbd { display:inline-block; padding:1px 6px; border-radius:5px; background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.2); font-size: 0.95em; }
+    @media (max-width: 700px) {
+      .card h1 { font-size: 36px; }
+      .pill { font-size: 15px; padding: 8px 10px; }
+      #progressWrap { min-width: 180px; width: 100%; order: 10; }
+      #hud { gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div class="hud-left">
+        <div class="pill">Счёт: <b id="score">0</b></div>
+        <div class="pill">Жизни: <b id="lives">3</b></div>
+        <div class="pill">Уровень: <b id="level">1</b> / <b id="maxLevel">5</b></div>
+        <div class="pill">Рекорд: <b id="best">0</b></div>
+      </div>
+      <div class="hud-right">
+        <div class="pill" id="progressWrap">
+          <div id="progressLabel"><span>Прогресс уровня</span><span id="progressText">0 / 10</span></div>
+          <div id="progressBar"><div id="progressFill"></div></div>
+        </div>
+      </div>
+    </div>
+    <div id="help">
+      <b>Управление:</b> стрелки/WASD — плыть, <span class="kbd">Пробел</span> — выстрел пузырём, <span class="kbd">P</span> — пауза, <span class="kbd">Enter</span> — старт/перезапуск.
+      Собирайте пузырьки и бонусы, избегайте камней и акул. Пузырь-выстрел разрушает камень или отпугивает акулу.
+    </div>
+
+    <div id="overlay" class="show">
+      <div class="card">
+        <h1 id="ov-title">Рыбка</h1>
+        <p id="ov-text">Плыви по морю, собирай жемчужины и бонусы, уворачивайся от камней и акул. С каждым уровнем становится сложнее!</p>
+
+        <div class="menu-stats" id="menuStats">
+          <p>Лучший счёт: <b id="menuBest" style="color:#ffe27a;">0</b></p>
+          <p id="menuLast" style="display:none;">Последний счёт: <b id="menuLastScore" style="color:#9be7ff;">0</b></p>
+        </div>
+
+        <div class="difficulty" id="difficultyBlock">
+          <label>Сложность:</label>
+          <div class="diff-buttons">
+            <button class="diff-btn" data-diff="easy">Легко</button>
+            <button class="diff-btn active" data-diff="normal">Нормально</button>
+            <button class="diff-btn" data-diff="hard">Сложно</button>
+          </div>
+        </div>
+
+        <p class="scoreline" id="ov-score" style="display:none;">Ваш счёт: <span id="finalScore">0</span></p>
+        <button class="btn" id="startBtn">Играть</button>
+        <p class="small">Спрайты: Kenney Fish Pack 2. Рекорд сохраняется в браузере (localStorage).</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================
+    // Canvas & UI
+    // =========================
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const levelEl = document.getElementById('level');
+    const maxLevelEl = document.getElementById('maxLevel');
+    const bestEl = document.getElementById('best');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+
+    const overlay = document.getElementById('overlay');
+    const ovTitle = document.getElementById('ov-title');
+    const ovText = document.getElementById('ov-text');
+    const ovScore = document.getElementById('ov-score');
+    const finalScoreEl = document.getElementById('finalScore');
+    const startBtn = document.getElementById('startBtn');
+    const menuBestEl = document.getElementById('menuBest');
+    const menuLastWrap = document.getElementById('menuLast');
+    const menuLastScoreEl = document.getElementById('menuLastScore');
+    const difficultyBlock = document.getElementById('difficultyBlock');
+    const diffButtons = Array.from(document.querySelectorAll('.diff-btn'));
+
+    // Limit internal resolution for smooth performance on high-DPI screens
+    const MAX_GAME_W = 1600;
+    const MAX_GAME_H = 900;
+    let viewW = 0;
+    let viewH = 0;
+
+    // Offscreen layers (static/background) for performance
+    const bgLayer = document.createElement('canvas');
+    const bgLayerCtx = bgLayer.getContext('2d');
+    const groundLayer = document.createElement('canvas');
+    const groundLayerCtx = groundLayer.getContext('2d');
+    let layersDirty = true;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      let w = Math.floor(window.innerWidth * dpr);
+      let h = Math.floor(window.innerHeight * dpr);
+      const scale = Math.min(1, MAX_GAME_W / w, MAX_GAME_H / h);
+      w = Math.max(480, Math.floor(w * scale));
+      h = Math.max(270, Math.floor(h * scale));
+      canvas.width = w;
+      canvas.height = h;
+      viewW = w;
+      viewH = h;
+      layersDirty = true;
+    }
+
+    function rebuildStaticLayers() {
+      // Background layer (gradient + light rays)
+      bgLayer.width = viewW;
+      bgLayer.height = viewH;
+      const gctx = bgLayerCtx;
+      gctx.clearRect(0, 0, viewW, viewH);
+      const g = gctx.createLinearGradient(0, 0, 0, viewH);
+      g.addColorStop(0, '#35c9f2');
+      g.addColorStop(0.35, '#1a97d8');
+      g.addColorStop(1, '#0a4f8a');
+      gctx.fillStyle = g;
+      gctx.fillRect(0, 0, viewW, viewH);
+
+      gctx.save();
+      gctx.globalAlpha = 0.08;
+      gctx.fillStyle = '#d9fbff';
+      for (let i = 0; i < 6; i++) {
+        const x = (viewW / 6) * i + 40;
+        gctx.beginPath();
+        gctx.moveTo(x, 0);
+        gctx.lineTo(x + 90, 0);
+        gctx.lineTo(x - 40, viewH * 0.75);
+        gctx.lineTo(x - 120, viewH * 0.75);
+        gctx.closePath();
+        gctx.fill();
+      }
+      gctx.restore();
+
+      // Ground layer (sand + tiled textures). Decor is drawn dynamically because it sways.
+      groundLayer.width = viewW;
+      groundLayer.height = viewH;
+      const sctx = groundLayerCtx;
+      sctx.clearRect(0, 0, viewW, viewH);
+      const groundY = viewH - 80;
+      sctx.fillStyle = '#e8d28a';
+      sctx.fillRect(0, groundY + 20, viewW, 140);
+
+      const topImg = images.sandTop;
+      const sandImg = images.sand;
+      if (topImg && topImg.naturalWidth) {
+        const tw = topImg.naturalWidth;
+        const th = topImg.naturalHeight;
+        for (let x = -10; x < viewW + tw; x += tw) {
+          sctx.drawImage(topImg, x, groundY - th + 28, tw, th);
+        }
+      } else {
+        sctx.fillStyle = '#d8be6f';
+        sctx.fillRect(0, groundY, viewW, 30);
+      }
+      if (sandImg && sandImg.naturalWidth) {
+        const sw = sandImg.naturalWidth;
+        const sh = sandImg.naturalHeight;
+        for (let y = groundY + 28; y < viewH + sh; y += sh) {
+          for (let x = -10; x < viewW + sw; x += sw) {
+            sctx.drawImage(sandImg, x, y, sw, sh);
+          }
+        }
+      }
+
+      layersDirty = false;
+    }
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        resize();
+        buildDecor();
+        buildBgBubbles();
+        rebuildStaticLayers();
+      }, 60);
+    });
+    resize();
+
+    // =========================
+    // Audio (Web Audio API)
+    // =========================
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+    function playTone({freq=440, duration=0.12, type='sine', volume=0.08, slideTo=null, attack=0.005}) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(volume, now + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + duration + 0.02);
+    }
+    function playNoise({duration=0.18, volume=0.12, lowpass=900}) {
+      if (!audioCtx) return;
+      const sampleRate = audioCtx.sampleRate;
+      const bufferSize = Math.floor(sampleRate * duration);
+      const buffer = audioCtx.createBuffer(1, bufferSize, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+      const src = audioCtx.createBufferSource();
+      src.buffer = buffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = lowpass;
+      const gain = audioCtx.createGain();
+      const now = audioCtx.currentTime;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(volume, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+      src.start(now); src.stop(now + duration + 0.02);
+    }
+    function sfxCollect() {
+      playTone({freq: 740, slideTo: 1200, duration: 0.09, type: 'sine', volume: 0.07});
+      setTimeout(() => playTone({freq: 1200, slideTo: 1600, duration: 0.06, type: 'sine', volume: 0.04}), 40);
+    }
+    function sfxBonus() {
+      playTone({freq: 520, slideTo: 900, duration: 0.1, type:'triangle', volume:0.07});
+      setTimeout(() => playTone({freq: 900, slideTo: 1400, duration: 0.12, type:'triangle', volume:0.06}), 60);
+    }
+    function sfxHit() {
+      playNoise({duration: 0.2, volume: 0.16, lowpass: 500});
+      playTone({freq: 120, slideTo: 60, duration: 0.16, type:'sawtooth', volume:0.05});
+    }
+    function sfxShoot() { playTone({freq: 420, slideTo: 220, duration: 0.08, type:'square', volume:0.035}); }
+    function sfxPop() {
+      playTone({freq: 260, slideTo: 90, duration: 0.1, type:'triangle', volume:0.05});
+      playNoise({duration:0.05, volume:0.04, lowpass:1200});
+    }
+    function sfxLevelUp() {
+      [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone({freq:f, duration:0.12, type:'sine', volume:0.06}), i * 90));
+    }
+    function sfxWin() {
+      [659, 784, 988, 1318].forEach((f, i) => setTimeout(() => playTone({freq:f, duration:0.16, type:'triangle', volume:0.06}), i * 120));
+    }
+
+    // =========================
+    // Assets
+    // =========================
+    const ASSET_BASE = 'kenney_fish-pack_2/PNG/Default/';
+    const imageNames = {
+      player: 'fish_orange.png',
+      pearlA: 'bubble_a.png',
+      pearlB: 'bubble_b.png',
+      pearlC: 'bubble_c.png',
+      rockA: 'rock_a.png',
+      rockB: 'rock_b.png',
+      seaweed1: 'seaweed_green_a.png',
+      seaweed2: 'seaweed_green_b.png',
+      seaweed3: 'seaweed_pink_a.png',
+      seaweed4: 'seaweed_orange_a.png',
+      sandTop: 'terrain_sand_top_a.png',
+      sand: 'terrain_sand_a.png',
+      bgSeaweedA: 'background_seaweed_a.png',
+      bgSeaweedB: 'background_seaweed_b.png',
+      bgRockA: 'background_rock_a.png',
+      shark: 'fish_blue.png' // "акула" (в пакете нет отдельного спрайта акулы)
+    };
+    const images = {};
+    let assetsReady = false;
+    let assetsLoaded = 0;
+    const assetsToLoad = Object.keys(imageNames).length;
+
+    function loadAssets(cb) {
+      for (const [key, name] of Object.entries(imageNames)) {
+        const img = new Image();
+        img.onload = () => { assetsLoaded++; if (assetsLoaded >= assetsToLoad) { assetsReady = true; cb(); } };
+        img.onerror = () => { assetsLoaded++; console.warn('Не удалось загрузить:', name); if (assetsLoaded >= assetsToLoad) { assetsReady = true; cb(); } };
+        img.src = ASSET_BASE + name;
+        images[key] = img;
+      }
+    }
+
+    // =========================
+    // Config / state
+    // =========================
+    const DIFFICULTIES = {
+      easy:   { label: 'Легко',     lives: 5, playerSpeed: 330, pearlInterval: 1.0, rockInterval: 2.1, sharkInterval: 9.0, sharkSpeed: 95,  maxSharks: 2, shotCooldown: 0.28 },
+      normal: { label: 'Нормально', lives: 3, playerSpeed: 320, pearlInterval: 0.9, rockInterval: 1.6, sharkInterval: 7.0, sharkSpeed: 125, maxSharks: 3, shotCooldown: 0.34 },
+      hard:   { label: 'Сложно',    lives: 2, playerSpeed: 310, pearlInterval: 0.8, rockInterval: 1.2, sharkInterval: 5.2, sharkSpeed: 160, maxSharks: 4, shotCooldown: 0.40 }
+    };
+    const MAX_LEVEL = 5;
+    let selectedDifficulty = 'normal';
+
+    const STORAGE_KEY = 'fish_game_best_score_v1';
+    function getBestScore() {
+      const v = Number(localStorage.getItem(STORAGE_KEY) || 0);
+      return Number.isFinite(v) ? v : 0;
+    }
+    function setBestScore(v) { localStorage.setItem(STORAGE_KEY, String(v)); }
+
+    const state = {
+      mode: 'menu', // menu | playing | paused | won | lost
+      running: false,
+      paused: false,
+      gameOver: false,
+      score: 0,
+      lives: 3,
+      level: 1,
+      time: 0,
+      spawnPearlTimer: 0,
+      spawnRockTimer: 0,
+      spawnSharkTimer: 0,
+      spawnBonusTimer: 0,
+      invuln: 0,
+      levelProgress: 0,
+      levelTarget: 10,
+      totalPearlsCollected: 0,
+      shotCooldown: 0,
+      difficulty: 'normal'
+    };
+
+    const player = { x: 180, y: 300, w: 72, h: 54, vx: 0, vy: 0, baseSpeed: 320, speed: 320, facing: 1, tilt: 0 };
+
+    let pearls = [];
+    let rocks = [];
+    let sharks = [];
+    let shots = [];
+    let bonuses = []; // {type:'gold'|'heart', ...}
+    let particles = [];
+    let decor = [];
+    let bgBubbles = [];
+    let floatTexts = [];
+
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (['arrowup','arrowdown','arrowleft','arrowright',' ','spacebar'].includes(k)) e.preventDefault();
+
+      if (k === 'p' && state.running && !state.gameOver) togglePause();
+      if (k === 'enter') {
+        if (state.mode === 'menu' || state.mode === 'won' || state.mode === 'lost') startGame();
+        else if (state.mode === 'paused') resumeGame();
+      }
+      if ((k === ' ' || k === 'spacebar') && state.running && !state.paused && !state.gameOver) {
+        ensureAudio();
+        shootBubble();
+      }
+    });
+    window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+    diffButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        diffButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedDifficulty = btn.dataset.diff || 'normal';
+      });
+    });
+    startBtn.addEventListener('click', () => {
+      ensureAudio();
+      if (state.mode === 'paused') resumeGame();
+      else startGame();
+    });
+
+    function rand(min, max) { return Math.random() * (max - min) + min; }
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    function currentDiff() { return DIFFICULTIES[state.difficulty] || DIFFICULTIES.normal; }
+    function getLevelTarget(level, diffName) {
+      const base = diffName === 'easy' ? 7 : diffName === 'hard' ? 10 : 8;
+      const growth = diffName === 'hard' ? 3 : 2;
+      return base + (level - 1) * growth; // напр. normal: 8,10,12,14,16
+    }
+
+    function syncHud() {
+      scoreEl.textContent = state.score;
+      livesEl.textContent = state.lives;
+      levelEl.textContent = state.level;
+      maxLevelEl.textContent = String(MAX_LEVEL);
+      bestEl.textContent = getBestScore();
+      const pct = clamp((state.levelProgress / state.levelTarget) * 100, 0, 100);
+      progressFill.style.width = pct + '%';
+      progressText.textContent = `${Math.min(state.levelProgress, state.levelTarget)} / ${state.levelTarget}`;
+    }
+
+    function showMenu(lastScore = null) {
+      state.mode = 'menu';
+      state.running = false;
+      state.paused = false;
+      state.gameOver = false;
+      overlay.classList.add('show');
+      ovTitle.textContent = 'Рыбка';
+      ovText.textContent = 'Плыви по морю, собирай жемчужины и бонусы, уворачивайся от камней и акул. С каждым уровнем становится сложнее!';
+      ovScore.style.display = 'none';
+      difficultyBlock.style.display = 'block';
+      startBtn.textContent = 'Играть';
+      menuBestEl.textContent = String(getBestScore());
+      if (lastScore !== null) {
+        menuLastWrap.style.display = 'block';
+        menuLastScoreEl.textContent = String(lastScore);
+      }
+      startBtn.onclick = () => { ensureAudio(); startGame(); };
+    }
+
+    function resetGame() {
+      const diff = DIFFICULTIES[selectedDifficulty] || DIFFICULTIES.normal;
+      state.difficulty = selectedDifficulty;
+      state.score = 0;
+      state.lives = diff.lives;
+      state.level = 1;
+      state.time = 0;
+      state.spawnPearlTimer = 0.5;
+      state.spawnRockTimer = 1.0;
+      state.spawnSharkTimer = 4.5;
+      state.spawnBonusTimer = rand(7, 12);
+      state.invuln = 0;
+      state.gameOver = false;
+      state.paused = false;
+      state.levelProgress = 0;
+      state.levelTarget = getLevelTarget(1, state.difficulty);
+      state.totalPearlsCollected = 0;
+      state.shotCooldown = 0;
+      state.running = true;
+      state.mode = 'playing';
+
+      player.baseSpeed = diff.playerSpeed;
+      player.speed = diff.playerSpeed;
+      player.x = Math.max(140, canvas.width * 0.2);
+      player.y = canvas.height * 0.45;
+      player.vx = 0; player.vy = 0; player.facing = 1; player.tilt = 0;
+      const pImg = images.player;
+      if (pImg && pImg.naturalWidth) {
+        const targetH = 58;
+        const scale = targetH / pImg.naturalHeight;
+        player.w = pImg.naturalWidth * scale;
+        player.h = targetH;
+      } else {
+        player.w = 72; player.h = 54;
+      }
+
+      pearls = [];
+      rocks = [];
+      sharks = [];
+      shots = [];
+      bonuses = [];
+      particles = [];
+      floatTexts = [];
+      buildDecor();
+      buildBgBubbles();
+      syncHud();
+    }
+
+    function startGame() {
+      resetGame();
+      overlay.classList.remove('show');
+      startBtn.textContent = 'Играть снова';
+      startBtn.onclick = () => { ensureAudio(); startGame(); };
+    }
+
+    function togglePause() {
+      if (!state.running || state.gameOver) return;
+      if (state.paused) { resumeGame(); return; }
+      state.paused = true;
+      state.mode = 'paused';
+      ovTitle.textContent = 'Пауза';
+      ovText.textContent = 'Игра на паузе. Можно передохнуть и продолжить плавание.';
+      ovScore.style.display = 'none';
+      difficultyBlock.style.display = 'none';
+      menuBestEl.textContent = String(getBestScore());
+      menuLastWrap.style.display = 'none';
+      startBtn.textContent = 'Продолжить';
+      startBtn.onclick = () => { ensureAudio(); resumeGame(); };
+      overlay.classList.add('show');
+    }
+    function resumeGame() {
+      if (!state.running || state.gameOver) return;
+      state.paused = false;
+      state.mode = 'playing';
+      overlay.classList.remove('show');
+      startBtn.textContent = 'Играть снова';
+      startBtn.onclick = () => { ensureAudio(); startGame(); };
+    }
+
+    function finishGame(won) {
+      state.gameOver = true;
+      state.running = false;
+      state.paused = false;
+      state.mode = won ? 'won' : 'lost';
+
+      const bestBefore = getBestScore();
+      if (state.score > bestBefore) setBestScore(state.score);
+      const best = getBestScore();
+
+      ovTitle.textContent = won ? 'Ты выиграла!' : 'Игра окончена';
+      ovText.textContent = won
+        ? `Все ${MAX_LEVEL} уровней пройдены! Море покорено 🐟`
+        : `Рыбка выбилась из сил. Попробуешь ещё раз?`;
+      ovScore.style.display = 'block';
+      finalScoreEl.textContent = state.score;
+      difficultyBlock.style.display = 'none';
+      menuBestEl.textContent = String(best);
+      menuLastWrap.style.display = 'block';
+      menuLastScoreEl.textContent = String(state.score);
+      startBtn.textContent = 'Играть снова (Enter)';
+      startBtn.onclick = () => { ensureAudio(); startGame(); };
+      overlay.classList.add('show');
+
+      if (won) sfxWin();
+    }
+
+    // =========================
+    // World building
+    // =========================
+    function buildDecor() {
+      decor = [];
+      const groundY = canvas.height - 70;
+      const seaweedImgs = ['seaweed1','seaweed2','seaweed3','seaweed4'];
+      const count = Math.max(8, Math.floor(canvas.width / 140));
+      for (let i = 0; i < count; i++) {
+        const key = seaweedImgs[Math.floor(Math.random() * seaweedImgs.length)];
+        const img = images[key];
+        const scale = rand(0.7, 1.2);
+        const w = (img && img.naturalWidth ? img.naturalWidth : 40) * scale;
+        const h = (img && img.naturalHeight ? img.naturalHeight : 80) * scale;
+        decor.push({ imgKey: key, x: rand(0, canvas.width), y: groundY - h + rand(6, 18), w, h, phase: rand(0, Math.PI * 2), sway: rand(2, 6), bg: false });
+      }
+      for (let i = 0; i < 6; i++) {
+        const key = ['bgRockA','bgSeaweedA','bgSeaweedB'][Math.floor(Math.random()*3)];
+        const img = images[key];
+        const scale = rand(0.6, 1.1);
+        const w = (img && img.naturalWidth ? img.naturalWidth : 60) * scale;
+        const h = (img && img.naturalHeight ? img.naturalHeight : 60) * scale;
+        decor.push({ imgKey: key, x: rand(0, canvas.width), y: groundY - h + rand(10, 28), w, h, phase: rand(0, Math.PI*2), sway: rand(0.5, 2), bg: true });
+      }
+    }
+    function buildBgBubbles() {
+      bgBubbles = [];
+      for (let i = 0; i < 18; i++) {
+        bgBubbles.push({ x: rand(0, canvas.width), y: rand(0, canvas.height), r: rand(2, 8), speed: rand(12, 35), drift: rand(-10, 10), phase: rand(0, Math.PI * 2) });
+      }
+    }
+
+    // =========================
+    // Spawning
+    // =========================
+    function spawnPearl() {
+      if (pearls.length >= MAX_PEARLS) return;
+      const kinds = ['pearlA','pearlB','pearlC'];
+      const key = kinds[Math.floor(Math.random() * kinds.length)];
+      const img = images[key];
+      const base = (img && img.naturalWidth) ? img.naturalWidth : 24;
+      const size = base * rand(0.9, 1.6);
+      const speedBoost = (state.level - 1) * 14;
+      pearls.push({
+        imgKey: key, x: canvas.width + size + 10, y: rand(60, canvas.height - 150),
+        w: size, h: size, vx: -(rand(70, 120) + speedBoost), vy: rand(-15, 15),
+        phase: rand(0, Math.PI * 2), value: 1
+      });
+    }
+
+    function spawnRock() {
+      if (rocks.length >= MAX_ROCKS) return;
+      const key = Math.random() < 0.5 ? 'rockA' : 'rockB';
+      const img = images[key];
+      const baseW = (img && img.naturalWidth) ? img.naturalWidth : 60;
+      const baseH = (img && img.naturalHeight) ? img.naturalHeight : 60;
+      const scale = rand(0.8, 1.45);
+      const w = baseW * scale;
+      const h = baseH * scale;
+      const speedBoost = (state.level - 1) * 20;
+      rocks.push({
+        imgKey: key, x: canvas.width + w + 10, y: rand(50, canvas.height - 130 - h),
+        w, h, vx: -(rand(110, 170) + speedBoost), vy: rand(-10, 10),
+        rot: rand(-0.08, 0.08), angle: rand(-0.15, 0.15), hp: 1
+      });
+    }
+
+    function spawnShark() {
+      const diff = currentDiff();
+      if (sharks.length >= diff.maxSharks) return;
+      const img = images.shark;
+      const baseW = (img && img.naturalWidth) ? img.naturalWidth : 64;
+      const baseH = (img && img.naturalHeight) ? img.naturalHeight : 42;
+      const scale = rand(1.0, 1.35);
+      const w = baseW * scale;
+      const h = baseH * scale;
+      sharks.push({
+        x: canvas.width + w + 20,
+        y: rand(60, canvas.height - 160),
+        w, h,
+        vx: 0, vy: 0,
+        speed: diff.sharkSpeed + (state.level - 1) * 12 + rand(-10, 20),
+        phase: rand(0, Math.PI * 2),
+        hp: 1,
+        fear: 0, // если попали пузырём — уплывает
+        turnCooldown: 0
+      });
+    }
+
+    function spawnBonus() {
+      // Случайный бонус: золотой пузырь (+5) или сердечко (+1 жизнь)
+      const type = Math.random() < 0.65 ? 'gold' : 'heart';
+      const size = type === 'gold' ? 30 : 28;
+      bonuses.push({
+        type,
+        x: canvas.width + size + 10,
+        y: rand(70, canvas.height - 160),
+        w: size, h: size,
+        vx: -(rand(80, 130) + (state.level - 1) * 10),
+        vy: rand(-12, 12),
+        phase: rand(0, Math.PI * 2)
+      });
+    }
+
+    function shootBubble() {
+      if (state.shotCooldown > 0) return;
+      if (shots.length >= MAX_SHOTS) return;
+      const diff = currentDiff();
+      state.shotCooldown = diff.shotCooldown;
+      sfxShoot();
+      const dir = player.facing >= 0 ? 1 : -1;
+      const mouthX = player.x + player.w / 2 + dir * (player.w * 0.45);
+      const mouthY = player.y + player.h / 2 - 2;
+      shots.push({
+        x: mouthX,
+        y: mouthY,
+        r: 9,
+        vx: dir * 520,
+        vy: player.vy * 0.05,
+        life: 1.6
+      });
+      burst(mouthX, mouthY, 'rgba(200,245,255,0.9)', 3);
+    }
+
+    // =========================
+    // FX
+    // =========================
+    const MAX_PARTICLES = 120;
+    const MAX_FLOAT_TEXTS = 10;
+    const MAX_SHOTS = 6;
+    const MAX_PEARLS = 18;
+    const MAX_ROCKS = 10;
+
+    function burst(x, y, color, count) {
+      const available = Math.max(0, MAX_PARTICLES - particles.length);
+      const n = Math.min(count, available);
+      for (let i = 0; i < n; i++) {
+        const life = rand(0.25, 0.7);
+        particles.push({ x, y, vx: rand(-120, 120), vy: rand(-120, 120), life, maxLife: life, r: rand(2, 4), color });
+      }
+    }
+    function addFloatText(x, y, text, color) {
+      if (floatTexts.length >= MAX_FLOAT_TEXTS) floatTexts.shift();
+      floatTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9, vy: -35 });
+    }
+
+    function rectsOverlap(a, b, padA = 0, padB = 0) {
+      return a.x + padA < b.x + b.w - padB &&
+             a.x + a.w - padA > b.x + padB &&
+             a.y + padA < b.y + b.h - padB &&
+             a.y + a.h - padA > b.y + padB;
+    }
+    function circleHitsRect(cx, cy, cr, r, pad = 0) {
+      const closestX = clamp(cx, r.x + pad, r.x + r.w - pad);
+      const closestY = clamp(cy, r.y + pad, r.y + r.h - pad);
+      const dx = cx - closestX;
+      const dy = cy - closestY;
+      return (dx * dx + dy * dy) <= cr * cr;
+    }
+
+    // =========================
+    // Level progression
+    // =========================
+    function onPearlCollected() {
+      state.levelProgress += 1;
+      state.totalPearlsCollected += 1;
+      syncHud();
+      if (state.levelProgress >= state.levelTarget) {
+        if (state.level >= MAX_LEVEL) {
+          finishGame(true);
+        } else {
+          state.level += 1;
+          state.levelProgress = 0;
+          state.levelTarget = getLevelTarget(state.level, state.difficulty);
+          state.invuln = Math.max(state.invuln, 0.6);
+          addFloatText(player.x + player.w / 2, player.y - 10, `Уровень ${state.level}!`, '#ffe27a');
+          burst(player.x + player.w/2, player.y + player.h/2, 'rgba(255,235,140,0.95)', 14);
+          sfxLevelUp();
+          syncHud();
+        }
+      }
+    }
+
+    // =========================
+    // Update
+    // =========================
+    function update(dt) {
+      // cache canvas dims for this frame
+      const W = canvas.width;
+      const H = canvas.height;
+      if (!state.running || state.paused || state.gameOver) return;
+      state.time += dt;
+      if (state.invuln > 0) state.invuln -= dt;
+      if (state.shotCooldown > 0) state.shotCooldown -= dt;
+
+      const diff = currentDiff();
+      // С каждым уровнем рыбка чуть быстрее
+      player.speed = player.baseSpeed + (state.level - 1) * (diff === 'hard' ? 10 : 7);
+
+      // Input
+      let ax = 0, ay = 0;
+      if (keys['arrowleft'] || keys['a'] || keys['ф']) ax -= 1;
+      if (keys['arrowright'] || keys['d'] || keys['в']) ax += 1;
+      if (keys['arrowup'] || keys['w'] || keys['ц']) ay -= 1;
+      if (keys['arrowdown'] || keys['s'] || keys['ы']) ay += 1;
+      const len = Math.hypot(ax, ay);
+      if (len > 0) { ax /= len; ay /= len; }
+      player.vx = ax * player.speed;
+      player.vy = ay * player.speed;
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+
+      // Bounds
+      const margin = 10;
+      const groundLimit = H - 110;
+      player.x = clamp(player.x, margin, W - player.w - margin);
+      player.y = clamp(player.y, margin, groundLimit - player.h);
+      if (ax > 0.05) player.facing = 1;
+      else if (ax < -0.05) player.facing = -1;
+      const targetTilt = clamp(ay * 0.25 + (player.vy / (player.speed || 1)) * 0.1, -0.35, 0.35);
+      player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 8);
+
+      // Spawning (зависит от уровня)
+      state.spawnPearlTimer -= dt;
+      state.spawnRockTimer -= dt;
+      state.spawnSharkTimer -= dt;
+      state.spawnBonusTimer -= dt;
+
+      const pearlIntervalAdjusted = Math.min(1.8, diff.pearlInterval + (state.level - 1) * 0.08); // меньше пузырьков
+      const rockInterval = Math.max(0.45, diff.rockInterval - (state.level - 1) * 0.16); // больше камней
+      const sharkInterval = Math.max(2.2, diff.sharkInterval - (state.level - 1) * 0.8); // больше акул
+
+      if (state.spawnPearlTimer <= 0) { spawnPearl(); state.spawnPearlTimer = pearlIntervalAdjusted * rand(0.7, 1.3); }
+      if (state.spawnRockTimer <= 0) { spawnRock(); state.spawnRockTimer = rockInterval * rand(0.7, 1.25); }
+      if (state.spawnSharkTimer <= 0) { spawnShark(); state.spawnSharkTimer = sharkInterval * rand(0.75, 1.25); }
+      if (state.spawnBonusTimer <= 0) { spawnBonus(); state.spawnBonusTimer = rand(8, 14) - Math.min(3, state.level * 0.3); }
+
+      // Pearls
+      for (let i = pearls.length - 1; i >= 0; i--) {
+        const p = pearls[i];
+        p.phase += dt * 3;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt + Math.sin(p.phase) * 0.4;
+        if (p.y < 30) { p.y = 30; p.vy *= -1; }
+        if (p.y > H - 150) { p.y = H - 150; p.vy *= -1; }
+        if (p.x + p.w < -60) { pearls.splice(i, 1); continue; }
+        if (rectsOverlap(player, p, 10, 4)) {
+          state.score += p.value;
+          burst(p.x + p.w/2, p.y + p.h/2, 'rgba(180, 255, 255, 0.95)', 10);
+          burst(p.x + p.w/2, p.y + p.h/2, 'rgba(255,255,255,0.9)', 5);
+          addFloatText(p.x, p.y, '+1', '#bffcff');
+          sfxCollect();
+          pearls.splice(i, 1);
+          onPearlCollected();
+          if (state.gameOver) return;
+        }
+      }
+
+      // Bonuses
+      for (let i = bonuses.length - 1; i >= 0; i--) {
+        const b = bonuses[i];
+        b.phase += dt * 3.2;
+        b.x += b.vx * dt;
+        b.y += Math.sin(b.phase) * 20 * dt;
+        if (b.x + b.w < -60 || b.y < -60 || b.y > H + 60) { bonuses.splice(i, 1); continue; }
+        if (rectsOverlap(player, b, 8, 4)) {
+          if (b.type === 'gold') {
+            state.score += 5;
+            addFloatText(b.x, b.y, '+5', '#ffe27a');
+            burst(b.x + b.w/2, b.y + b.h/2, 'rgba(255,230,120,0.95)', 14);
+            burst(b.x + b.w/2, b.y + b.h/2, 'rgba(255,255,255,0.9)', 6);
+          } else {
+            state.lives = Math.min(state.lives + 1, 9);
+            addFloatText(b.x, b.y, '+1 жизнь', '#ff9dc0');
+            burst(b.x + b.w/2, b.y + b.h/2, 'rgba(255,140,180,0.95)', 14);
+            burst(b.x + b.w/2, b.y + b.h/2, 'rgba(255,255,255,0.9)', 6);
+          }
+          sfxBonus();
+          bonuses.splice(i, 1);
+          syncHud();
+        }
+      }
+
+      // Shots
+      for (let i = shots.length - 1; i >= 0; i--) {
+        const s = shots[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= dt;
+        s.y += Math.sin(state.time * 12 + i) * 0.3;
+        if (s.life <= 0 || s.x < -40 || s.x > W + 40 || s.y < -40 || s.y > H + 40) {
+          shots.splice(i, 1);
+          continue;
+        }
+
+        let consumed = false;
+        // Hit rocks
+        for (let j = rocks.length - 1; j >= 0; j--) {
+          const r = rocks[j];
+          if (circleHitsRect(s.x, s.y, s.r, r, 4)) {
+            rocks.splice(j, 1);
+            burst(s.x, s.y, 'rgba(200,245,255,0.95)', 8);
+            burst(r.x + r.w/2, r.y + r.h/2, 'rgba(170,150,120,0.95)', 12);
+            addFloatText(r.x + r.w/2, r.y, 'Бум!', '#ffd9a0');
+            sfxPop();
+            state.score += 2;
+            syncHud();
+            consumed = true;
+            break;
+          }
+        }
+        if (consumed) { shots.splice(i, 1); continue; }
+
+        // Hit sharks (отпугнуть)
+        for (let j = sharks.length - 1; j >= 0; j--) {
+          const sh = sharks[j];
+          if (circleHitsRect(s.x, s.y, s.r, sh, 6)) {
+            sh.fear = 1.8;
+            sh.hp -= 1;
+            burst(s.x, s.y, 'rgba(200,245,255,0.95)', 8);
+            sfxPop();
+            addFloatText(sh.x + sh.w/2, sh.y, 'Отпугнута!', '#9be7ff');
+            if (sh.hp <= 0) {
+              burst(sh.x + sh.w/2, sh.y + sh.h/2, 'rgba(150,200,255,0.9)', 14);
+              sharks.splice(j, 1);
+              state.score += 3;
+              syncHud();
+            }
+            shots.splice(i, 1);
+            consumed = true;
+            break;
+          }
+        }
+        if (consumed) continue;
+      }
+
+      // Rocks
+      for (let i = rocks.length - 1; i >= 0; i--) {
+        const r = rocks[i];
+        r.x += r.vx * dt;
+        r.y += r.vy * dt;
+        r.angle += r.rot * dt;
+        if (r.y < 20) { r.y = 20; r.vy *= -1; }
+        if (r.y + r.h > H - 90) { r.y = H - 90 - r.h; r.vy *= -1; }
+        if (r.x + r.w < -90) { rocks.splice(i, 1); continue; }
+
+        if (state.invuln <= 0 && rectsOverlap(player, r, 14, 8)) {
+          rocks.splice(i, 1);
+          damagePlayer();
+          if (state.gameOver) return;
+        }
+      }
+
+      // Sharks (преследуют игрока)
+      for (let i = sharks.length - 1; i >= 0; i--) {
+        const sh = sharks[i];
+        sh.phase += dt * 2.5;
+        if (sh.fear > 0) {
+          sh.fear -= dt;
+          // уплывает вправо
+          sh.x += (sh.speed * 1.8) * dt;
+          sh.y += Math.sin(sh.phase) * 25 * dt;
+        } else {
+          const targetX = player.x + player.w * 0.2;
+          const targetY = player.y + player.h * 0.2;
+          const dx = targetX - sh.x;
+          const dy = targetY - sh.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const chase = sh.speed * (0.65 + state.level * 0.05);
+          sh.vx += (dx / dist) * chase * dt * 1.8;
+          sh.vy += (dy / dist) * chase * dt * 1.8;
+          sh.vx -= 10 * dt;
+          const vmax = chase;
+          const vmag = Math.hypot(sh.vx, sh.vy) || 1;
+          if (vmag > vmax) { sh.vx = (sh.vx / vmag) * vmax; sh.vy = (sh.vy / vmag) * vmax; }
+          sh.x += sh.vx * dt;
+          sh.y += sh.vy * dt + Math.sin(sh.phase) * 0.3;
+        }
+
+        if (sh.y < 20) { sh.y = 20; sh.vy = Math.abs(sh.vy) * 0.5; }
+        if (sh.y + sh.h > H - 95) { sh.y = H - 95 - sh.h; sh.vy = -Math.abs(sh.vy) * 0.5; }
+
+        if (sh.x > W + 260 || sh.x < -320 || sh.y < -200 || sh.y > H + 200) {
+          sharks.splice(i, 1);
+          continue;
+        }
+
+        if (state.invuln <= 0 && rectsOverlap(player, sh, 14, 10)) {
+          sh.fear = 0.8;
+          sh.vx = 180;
+          sh.vy = (sh.y < player.y ? -1 : 1) * 80;
+          damagePlayer();
+          if (state.gameOver) return;
+        }
+      }
+
+      // Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.96;
+        p.vy *= 0.96;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // Float texts
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const t = floatTexts[i];
+        t.life -= dt;
+        t.y += t.vy * dt;
+        if (t.life <= 0) floatTexts.splice(i, 1);
+      }
+
+      // bg bubbles
+      for (const b of bgBubbles) {
+        b.y -= b.speed * dt;
+        b.x += Math.sin(state.time * 0.8 + b.phase) * 10 * dt + b.drift * dt * 0.1;
+        if (b.y + b.r < -10) { b.y = H + rand(10, 80); b.x = rand(0, W); }
+        if (b.x < -20) b.x = W + 20;
+        if (b.x > W + 20) b.x = -20;
+      }
+    }
+
+    function damagePlayer() {
+      state.lives -= 1;
+      state.invuln = 1.4;
+      burst(player.x + player.w/2, player.y + player.h/2, 'rgba(255,120,120,0.95)', 14);
+      burst(player.x + player.w/2, player.y + player.h/2, 'rgba(255,220,150,0.9)', 8);
+      addFloatText(player.x + player.w/2, player.y, '-1 жизнь', '#ff9a9a');
+      sfxHit();
+      syncHud();
+      if (state.lives <= 0) {
+        finishGame(false);
+      }
+    }
+
+    // =========================
+    // Render
+    // =========================
+    function drawBackground() {
+      if (layersDirty) rebuildStaticLayers();
+      ctx.drawImage(bgLayer, 0, 0);
+
+      // bg bubbles (lightweight)
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      for (const b of bgBubbles) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    function drawGround() {
+      if (layersDirty) rebuildStaticLayers();
+      ctx.drawImage(groundLayer, 0, 0);
+
+      // decor (seaweed/rocks) - dynamic sway
+      for (const d of decor) {
+        const img = images[d.imgKey];
+        if (!img || !img.naturalWidth) continue;
+        const sway = Math.sin(state.time * 1.2 + d.phase) * d.sway;
+        ctx.save();
+        ctx.translate(d.x + d.w / 2 + sway, d.y + d.h);
+        ctx.rotate(Math.sin(state.time * 1.2 + d.phase) * 0.04);
+        ctx.globalAlpha = d.bg ? 0.55 : 0.95;
+        ctx.drawImage(img, -d.w / 2, -d.h, d.w, d.h);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawPearls() {
+      for (const p of pearls) {
+        const img = images[p.imgKey];
+        const bob = Math.sin(p.phase) * 4;
+        const x = p.x + p.w / 2;
+        const y = p.y + p.h / 2 + bob;
+
+        // cheap glow (no shadowBlur)
+        ctx.save();
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = 'rgba(180,255,255,1)';
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(p.w, p.h) * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(x, y);
+        if (img && img.naturalWidth) {
+          ctx.drawImage(img, -p.w / 2, -p.h / 2, p.w, p.h);
+        } else {
+          ctx.fillStyle = '#d7fbff';
+          ctx.beginPath(); ctx.arc(0, 0, p.w/2, 0, Math.PI*2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawBonuses() {
+      for (const b of bonuses) {
+        const bob = Math.sin(b.phase) * 5;
+        const x = b.x + b.w / 2;
+        const y = b.y + b.h / 2 + bob;
+        ctx.save();
+        ctx.translate(x, y);
+
+        if (b.type === 'gold') {
+          // cheap glow
+          ctx.save();
+          ctx.globalAlpha = 0.22;
+          ctx.fillStyle = 'rgba(255,220,90,1)';
+          ctx.beginPath();
+          ctx.arc(0, 0, b.w * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          const img = images.pearlC || images.pearlA;
+          if (img && img.naturalWidth) {
+            ctx.drawImage(img, -b.w/2, -b.h/2, b.w, b.h);
+            ctx.globalCompositeOperation = 'source-atop';
+            ctx.fillStyle = 'rgba(255, 210, 70, 0.55)';
+            ctx.fillRect(-b.w/2, -b.h/2, b.w, b.h);
+            ctx.globalCompositeOperation = 'source-over';
+          } else {
+            ctx.fillStyle = '#ffd86a';
+            ctx.beginPath(); ctx.arc(0, 0, b.w/2, 0, Math.PI*2); ctx.fill();
+          }
+          // блёстка
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.fillRect(-2, -b.h/2 - 6, 4, 12);
+          ctx.fillRect(-b.w/2 - 2, -2, 12, 4);
+        } else {
+          // сердечко (+1 жизнь) with cheap glow
+          ctx.save();
+          ctx.globalAlpha = 0.2;
+          ctx.fillStyle = 'rgba(255,120,170,1)';
+          ctx.beginPath();
+          ctx.arc(0, 4, b.w * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          drawHeart(0, 0, b.w * 0.52, '#ff6fa3', '#ffd1e2');
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawHeart(x, y, size, color, highlight) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.beginPath();
+      const s = size;
+      ctx.moveTo(0, s * 0.35);
+      ctx.bezierCurveTo(0, -s * 0.2, -s, -s * 0.2, -s, s * 0.35);
+      ctx.bezierCurveTo(-s, s * 0.9, -s * 0.2, s * 1.1, 0, s * 1.35);
+      ctx.bezierCurveTo(s * 0.2, s * 1.1, s, s * 0.9, s, s * 0.35);
+      ctx.bezierCurveTo(s, -s * 0.2, 0, -s * 0.2, 0, s * 0.35);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = highlight;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawRocks() {
+      for (const r of rocks) {
+        const img = images[r.imgKey];
+        ctx.save();
+        ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
+        ctx.rotate(r.angle);
+        if (img && img.naturalWidth) {
+          ctx.drawImage(img, -r.w / 2, -r.h / 2, r.w, r.h);
+        } else {
+          ctx.fillStyle = '#7a6a58';
+          ctx.fillRect(-r.w/2, -r.h/2, r.w, r.h);
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawSharks() {
+      for (const sh of sharks) {
+        const img = images.shark;
+        const bob = Math.sin(sh.phase) * 3;
+        ctx.save();
+        ctx.translate(sh.x + sh.w / 2, sh.y + sh.h / 2 + bob);
+        // Смотрит влево (на игрока), при страхе — вправо
+        const facing = (sh.fear > 0) ? 1 : -1;
+        ctx.scale(facing, 1);
+        if (img && img.naturalWidth) {
+          ctx.drawImage(img, -sh.w / 2, -sh.h / 2, sh.w, sh.h);
+          // subtle tint (only a few sharks on screen)
+          ctx.globalCompositeOperation = 'source-atop';
+          ctx.fillStyle = sh.fear > 0 ? 'rgba(120,210,255,0.22)' : 'rgba(60,90,140,0.22)';
+          ctx.fillRect(-sh.w/2, -sh.h/2, sh.w, sh.h);
+          ctx.globalCompositeOperation = 'source-over';
+        } else {
+          ctx.fillStyle = '#5f7ea8';
+          ctx.beginPath(); ctx.ellipse(0,0,sh.w/2,sh.h/2,0,0,Math.PI*2); ctx.fill();
+        }
+        // глаз
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = sh.fear > 0 ? '#8ff0ff' : '#ffb3b3';
+        ctx.beginPath();
+        ctx.arc(sh.w * 0.18, -sh.h * 0.12, Math.max(2, sh.h * 0.07), 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawShots() {
+      ctx.save();
+      ctx.lineWidth = 1.5;
+      for (const s of shots) {
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = 'rgba(180,255,255,1)';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r + 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = 'rgba(200,245,255,0.9)';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawPlayer() {
+      const img = images.player;
+      const bob = Math.sin(state.time * 4) * 3;
+      ctx.save();
+      ctx.translate(player.x + player.w / 2, player.y + player.h / 2 + bob);
+      ctx.rotate(player.tilt);
+      ctx.scale(player.facing, 1);
+      if (state.invuln > 0 && Math.floor(state.invuln * 12) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
+      }
+      // cheap soft shadow under player
+      ctx.save();
+      ctx.globalAlpha *= 0.18;
+      ctx.fillStyle = '#00263f';
+      ctx.beginPath();
+      ctx.ellipse(0, player.h * 0.45, player.w * 0.35, player.h * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (img && img.naturalWidth) {
+        ctx.drawImage(img, -player.w / 2, -player.h / 2, player.w, player.h);
+      } else {
+        ctx.fillStyle = '#ff9f4a';
+        ctx.beginPath(); ctx.ellipse(0, 0, player.w/2, player.h/2, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#ff7f2a';
+        ctx.beginPath(); ctx.moveTo(-player.w/2, 0); ctx.lineTo(-player.w/2 - 16, -12); ctx.lineTo(-player.w/2 - 16, 12); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(player.w*0.2, -5, 5, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#222'; ctx.beginPath(); ctx.arc(player.w*0.23, -5, 2.5, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawParticles() {
+      for (const p of particles) {
+        const a = clamp(p.life / p.maxLife, 0, 1);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawFloatTexts() {
+      for (const t of floatTexts) {
+        const a = clamp(t.life / t.maxLife, 0, 1);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = t.color;
+        ctx.font = 'bold 18px Trebuchet MS, Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(t.text, t.x, t.y);
+      }
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'start';
+    }
+
+    let vignetteCanvas = null;
+    function rebuildVignette() {
+      vignetteCanvas = document.createElement('canvas');
+      vignetteCanvas.width = viewW;
+      vignetteCanvas.height = viewH;
+      const vctx = vignetteCanvas.getContext('2d');
+      const g = vctx.createRadialGradient(viewW*0.5, viewH*0.45, Math.min(viewW, viewH)*0.2, viewW*0.5, viewH*0.5, Math.max(viewW, viewH)*0.7);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0.22)');
+      vctx.fillStyle = g;
+      vctx.fillRect(0,0,viewW,viewH);
+    }
+    function drawVignette() {
+      if (!vignetteCanvas || vignetteCanvas.width !== viewW || vignetteCanvas.height !== viewH) rebuildVignette();
+      ctx.drawImage(vignetteCanvas, 0, 0);
+    }
+
+    function render() {
+      drawBackground();
+      drawGround();
+      drawPearls();
+      drawBonuses();
+      drawRocks();
+      drawSharks();
+      drawShots();
+      drawPlayer();
+      drawParticles();
+      drawFloatTexts();
+      drawVignette();
+    }
+
+    // =========================
+    // Main loop
+    // =========================
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.033, (now - last) / 1000);
+      last = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    // =========================
+    // Boot
+    // =========================
+    function boot() {
+      maxLevelEl.textContent = String(MAX_LEVEL);
+      bestEl.textContent = String(getBestScore());
+      menuBestEl.textContent = String(getBestScore());
+      buildDecor();
+      buildBgBubbles();
+      resetToMenuState();
+      rebuildStaticLayers();
+      loadAssets(() => {
+        // подгоняем размер игрока под спрайт
+        const pImg = images.player;
+        if (pImg && pImg.naturalWidth) {
+          const targetH = 58;
+          const scale = targetH / pImg.naturalHeight;
+          player.w = pImg.naturalWidth * scale;
+          player.h = targetH;
+        }
+        buildDecor();
+        rebuildStaticLayers(); // sand textures may have loaded
+        render();
+      });
+      requestAnimationFrame(loop);
+    }
+
+    function resetToMenuState() {
+      state.mode = 'menu';
+      state.running = false;
+      state.paused = false;
+      state.gameOver = false;
+      state.score = 0;
+      state.lives = DIFFICULTIES[selectedDifficulty].lives;
+      state.level = 1;
+      state.levelProgress = 0;
+      state.levelTarget = getLevelTarget(1, selectedDifficulty);
+      pearls = []; rocks = []; sharks = []; shots = []; bonuses = []; particles = []; floatTexts = [];
+      syncHud();
+      showMenu(null);
+    }
+
+    boot();
+  </script>
+</body>
+</html>
